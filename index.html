@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -5,7 +6,9 @@
   <meta name="viewport"
         content="width=device-width, initial-scale=1.0">
 
-  <title>カメラ起動テスト</title>
+  <title>バーコード読み取りテスト</title>
+
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 
   <style>
     body {
@@ -14,6 +17,7 @@
       margin: 0;
       padding: 20px;
       text-align: center;
+      color: #243746;
     }
 
     main {
@@ -23,15 +27,14 @@
 
     h1 {
       font-size: 24px;
-      color: #243746;
     }
 
-    video {
+    #reader {
       width: 100%;
-      aspect-ratio: 3 / 4;
-      object-fit: contain;
+      min-height: 260px;
       background: #222;
       border-radius: 12px;
+      overflow: hidden;
     }
 
     button {
@@ -43,31 +46,61 @@
       font-size: 18px;
       font-weight: bold;
       cursor: pointer;
+      color: white;
     }
 
     #startButton {
       background: #2563eb;
-      color: white;
     }
 
     #stopButton {
       background: #64748b;
-      color: white;
+    }
+
+    #clearButton {
+      background: #475569;
     }
 
     button:disabled {
-      opacity: 0.45;
+      opacity: 0.4;
+      cursor: default;
     }
 
     #status {
-      padding: 16px;
-      background: white;
-      border-radius: 8px;
-      margin-top: 16px;
+      margin: 16px 0;
+      font-weight: bold;
       overflow-wrap: anywhere;
     }
 
-    .note {
+    .result-box {
+      background: white;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 16px;
+      margin-top: 16px;
+    }
+
+    .result-label {
+      font-size: 14px;
+      color: #64748b;
+    }
+
+    #result {
+      font-size: 26px;
+      font-weight: bold;
+      color: #15803d;
+      overflow-wrap: anywhere;
+      margin: 12px 0;
+    }
+
+    #format {
+      font-size: 14px;
+      color: #475569;
+    }
+
+    footer {
+      margin-top: 24px;
+      padding-bottom: 30px;
       font-size: 13px;
       color: #64748b;
     }
@@ -78,13 +111,9 @@
 
 <main>
 
-  <h1>カメラ起動テスト</h1>
+  <h1>バーコード読み取りテスト</h1>
 
-  <video id="camera"
-         autoplay
-         playsinline
-         muted>
-  </video>
+  <div id="reader"></div>
 
   <button id="startButton">
     カメラ起動
@@ -94,97 +123,263 @@
     カメラ停止
   </button>
 
-  <div id="status" role="status">
+  <div id="status">
     状態：起動待ち
   </div>
 
-  <p class="note">
-    実証実験 Ver.0.1<br>
-    カメラ映像は保存・送信されません。
-  </p>
+  <div class="result-box">
+
+    <div class="result-label">
+      読み取り結果
+    </div>
+
+    <div id="result">
+      未読み取り
+    </div>
+
+    <div id="format">
+      形式：---
+    </div>
+
+  </div>
+
+  <button id="clearButton">
+    読み取り結果をクリア
+  </button>
+
+  <footer>
+    実証実験 Ver.0.2
+  </footer>
 
 </main>
 
 <script>
 
-  const video = document.getElementById("camera");
-  const status = document.getElementById("status");
   const startButton =
     document.getElementById("startButton");
+
   const stopButton =
     document.getElementById("stopButton");
 
-  let stream = null;
+  const clearButton =
+    document.getElementById("clearButton");
+
+  const status =
+    document.getElementById("status");
+
+  const result =
+    document.getElementById("result");
+
+  const format =
+    document.getElementById("format");
+
+  let scanner = null;
+  let running = false;
+  let busy = false;
+
+  let lastCode = "";
+  let lastReadTime = 0;
+
+  function onScanSuccess(decodedText, decodedResult) {
+
+    const now = Date.now();
+
+    if (
+      decodedText === lastCode &&
+      now - lastReadTime < 2000
+    ) {
+      return;
+    }
+
+    lastCode = decodedText;
+    lastReadTime = now;
+
+    result.textContent = decodedText;
+
+    const formatName =
+      decodedResult?.result?.format?.formatName
+      || "不明";
+
+    format.textContent =
+      "形式：" + formatName;
+
+    status.textContent =
+      "状態：読み取り成功";
+
+    status.style.color = "#15803d";
+  }
+
+  function onScanFailure(error) {
+    // コードが見つからない間は何もしない
+  }
 
   async function startCamera() {
 
+    if (running || busy) return;
+
+    busy = true;
     startButton.disabled = true;
-    status.textContent = "状態：カメラ起動中...";
+    stopButton.disabled = true;
+
+    status.textContent =
+      "状態：カメラ起動中";
+
+    status.style.color = "#334155";
 
     try {
 
-      if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error("CameraUnavailable");
+      if (typeof Html5Qrcode === "undefined") {
+        throw new Error(
+          "読み取りライブラリを読み込めませんでした"
+        );
       }
 
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: "environment" }
+      if (!scanner) {
+
+        scanner = new Html5Qrcode("reader", {
+
+          formatsToSupport: [
+
+            Html5QrcodeSupportedFormats.QR_CODE,
+
+            Html5QrcodeSupportedFormats.EAN_13,
+
+            Html5QrcodeSupportedFormats.EAN_8,
+
+            Html5QrcodeSupportedFormats.CODE_128,
+
+            Html5QrcodeSupportedFormats.CODE_39,
+
+            Html5QrcodeSupportedFormats.UPC_A,
+
+            Html5QrcodeSupportedFormats.UPC_E,
+
+            Html5QrcodeSupportedFormats.ITF,
+
+            Html5QrcodeSupportedFormats.CODABAR
+
+          ],
+
+          verbose: false
+
+        });
+
+      }
+
+      await scanner.start(
+
+        { facingMode: "environment" },
+
+        {
+          fps: 10
         },
-        audio: false
-      });
 
-      video.srcObject = stream;
-      await video.play();
+        onScanSuccess,
 
-      status.textContent = "状態：カメラ起動成功";
-      status.style.color = "#15803d";
+        onScanFailure
+
+      );
+
+      running = true;
 
       stopButton.disabled = false;
 
+      status.textContent =
+        "状態：読み取り待機中";
+
+      status.style.color = "#15803d";
+
     } catch (error) {
 
-      stopCamera();
+      running = false;
 
-      const messages = {
-        NotAllowedError:
-          "カメラの使用を許可してください。",
-        NotFoundError:
-          "使用できるカメラが見つかりません。",
-        NotReadableError:
-          "カメラが使用中の可能性があります。"
-      };
+      startButton.disabled = false;
 
       status.textContent =
-        "起動失敗：" +
-        (messages[error.name] ||
-         "ブラウザの設定や接続環境を確認してください。") +
-        " (" + error.name + ")";
+        "起動失敗：" + String(error);
 
       status.style.color = "#dc2626";
+
+    } finally {
+
+      busy = false;
+
     }
+
   }
 
-  function stopCamera() {
+  async function stopCamera() {
 
-    if (stream) {
-      stream.getTracks().forEach(track => track.stop());
-      stream = null;
-    }
+    if (!scanner || !running || busy) return;
 
-    video.srcObject = null;
-
-    startButton.disabled = false;
+    busy = true;
     stopButton.disabled = true;
 
-    status.textContent = "状態：カメラ停止";
-    status.style.color = "#334155";
+    try {
+
+      await scanner.stop();
+
+      running = false;
+
+      scanner.clear();
+
+      startButton.disabled = false;
+
+      status.textContent =
+        "状態：カメラ停止";
+
+      status.style.color = "#334155";
+
+    } catch (error) {
+
+      stopButton.disabled = !running;
+      startButton.disabled = running;
+
+      status.textContent =
+        "停止失敗：" + String(error);
+
+      status.style.color = "#dc2626";
+
+    } finally {
+
+      busy = false;
+
+    }
+
   }
 
-  startButton.addEventListener("click", startCamera);
-  stopButton.addEventListener("click", stopCamera);
+  function clearResult() {
 
-  window.addEventListener("pagehide", stopCamera);
+    result.textContent = "未読み取り";
+
+    format.textContent = "形式：---";
+
+    lastCode = "";
+    lastReadTime = 0;
+
+    status.textContent = running
+      ? "状態：読み取り待機中"
+      : "状態：カメラ停止";
+
+    status.style.color = "#334155";
+
+  }
+
+  startButton.addEventListener(
+    "click", startCamera
+  );
+
+  stopButton.addEventListener(
+    "click", stopCamera
+  );
+
+  clearButton.addEventListener(
+    "click", clearResult
+  );
+
+  window.addEventListener(
+    "pagehide", stopCamera
+  );
 
 </script>
 
