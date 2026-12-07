@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -163,6 +162,29 @@
       font-size: 13px;
       color: #64748b;
     }
+
+    /* Ver.0.4 コンパクト表示 */
+    * { box-sizing: border-box; }
+    body { padding: 10px 14px; }
+    h1 { font-size: 20px; margin: 4px 0 10px; }
+    #reader { min-height: 0; }
+    .preview { position: relative; width: 100%; aspect-ratio: 16 / 9;
+      background: #222; border-radius: 12px; overflow: hidden; }
+    #reader { position: absolute; top: 50%; left: 0;
+      transform: translateY(-50%); border-radius: 0; }
+    .camera-controls { display: flex; gap: 8px; }
+    button { padding: 10px; margin-top: 8px; font-size: 16px; }
+    #status { margin: 8px 0; font-size: 14px; }
+    .result-box { padding: 8px; margin-top: 8px; }
+    .result-label { font-size: 12px; }
+    #result { font-size: 20px; margin: 4px 0; }
+    #format { font-size: 12px; }
+    #verificationBox { padding: 10px; margin-top: 8px; }
+    #judgment { font-size: 20px; margin: 4px 0; }
+    #userName { font-size: 28px; margin: 6px 0; }
+    #userStatus { font-size: 18px; margin: 4px 0; }
+    #verificationMessage { font-size: 13px; line-height: 1.4; margin-top: 4px; }
+    footer { margin-top: 10px; padding-bottom: 8px; font-size: 11px; }
   </style>
 </head>
 
@@ -172,8 +194,9 @@
 
   <h1>利用者照合テスト</h1>
 
-  <div id="reader"></div>
+  <div class="preview"><div id="reader"></div></div>
 
+  <div class="camera-controls">
   <button id="startButton">
     カメラ起動
   </button>
@@ -181,6 +204,7 @@
   <button id="stopButton" disabled>
     カメラ停止
   </button>
+  </div>
 
   <div id="status">
     状態：起動待ち
@@ -231,7 +255,7 @@
   </button>
 
   <footer>
-    実証実験 Ver.0.3<br>
+    実証実験 Ver.0.4<br>
     架空データによる利用者照合テスト
   </footer>
 
@@ -550,7 +574,17 @@
         { facingMode: "environment" },
 
         {
-          fps: 10
+          fps: 10,
+          qrbox: (viewfinderWidth, viewfinderHeight) => {
+            // 中央の表示領域内に読み取り枠を収める
+            const visibleHeight = Math.min(
+              viewfinderHeight, viewfinderWidth * 9 / 16
+            );
+            return {
+              width: Math.floor(viewfinderWidth * 0.86),
+              height: Math.floor(visibleHeight * 0.84)
+            };
+          }
         },
 
         onScanSuccess,
