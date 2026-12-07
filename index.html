@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0">
+
+  <title>カメラ起動テスト</title>
+
+  <style>
+    body {
+      font-family: sans-serif;
+      background: #f0f4f8;
+      margin: 0;
+      padding: 20px;
+      text-align: center;
+    }
+
+    main {
+      max-width: 480px;
+      margin: auto;
+    }
+
+    h1 {
+      font-size: 24px;
+      color: #243746;
+    }
+
+    video {
+      width: 100%;
+      aspect-ratio: 3 / 4;
+      object-fit: contain;
+      background: #222;
+      border-radius: 12px;
+    }
+
+    button {
+      width: 100%;
+      padding: 16px;
+      margin-top: 12px;
+      border: none;
+      border-radius: 8px;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    #startButton {
+      background: #2563eb;
+      color: white;
+    }
+
+    #stopButton {
+      background: #64748b;
+      color: white;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+    }
+
+    #status {
+      padding: 16px;
+      background: white;
+      border-radius: 8px;
+      margin-top: 16px;
+      overflow-wrap: anywhere;
+    }
+
+    .note {
+      font-size: 13px;
+      color: #64748b;
+    }
+  </style>
+</head>
+
+<body>
+
+<main>
+
+  <h1>カメラ起動テスト</h1>
+
+  <video id="camera"
+         autoplay
+         playsinline
+         muted>
+  </video>
+
+  <button id="startButton">
+    カメラ起動
+  </button>
+
+  <button id="stopButton" disabled>
+    カメラ停止
+  </button>
+
+  <div id="status" role="status">
+    状態：起動待ち
+  </div>
+
+  <p class="note">
+    実証実験 Ver.0.1<br>
+    カメラ映像は保存・送信されません。
+  </p>
+
+</main>
+
+<script>
+
+  const video = document.getElementById("camera");
+  const status = document.getElementById("status");
+  const startButton =
+    document.getElementById("startButton");
+  const stopButton =
+    document.getElementById("stopButton");
+
+  let stream = null;
+
+  async function startCamera() {
+
+    startButton.disabled = true;
+    status.textContent = "状態：カメラ起動中...";
+
+    try {
+
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error("CameraUnavailable");
+      }
+
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: "environment" }
+        },
+        audio: false
+      });
+
+      video.srcObject = stream;
+      await video.play();
+
+      status.textContent = "状態：カメラ起動成功";
+      status.style.color = "#15803d";
+
+      stopButton.disabled = false;
+
+    } catch (error) {
+
+      stopCamera();
+
+      const messages = {
+        NotAllowedError:
+          "カメラの使用を許可してください。",
+        NotFoundError:
+          "使用できるカメラが見つかりません。",
+        NotReadableError:
+          "カメラが使用中の可能性があります。"
+      };
+
+      status.textContent =
+        "起動失敗：" +
+        (messages[error.name] ||
+         "ブラウザの設定や接続環境を確認してください。") +
+        " (" + error.name + ")";
+
+      status.style.color = "#dc2626";
+    }
+  }
+
+  function stopCamera() {
+
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+      stream = null;
+    }
+
+    video.srcObject = null;
+
+    startButton.disabled = false;
+    stopButton.disabled = true;
+
+    status.textContent = "状態：カメラ停止";
+    status.style.color = "#334155";
+  }
+
+  startButton.addEventListener("click", startCamera);
+  stopButton.addEventListener("click", stopCamera);
+
+  window.addEventListener("pagehide", stopCamera);
+
+</script>
+
+</body>
+</html>
