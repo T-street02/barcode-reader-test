@@ -185,6 +185,15 @@
     #userStatus { font-size: 18px; margin: 4px 0; }
     #verificationMessage { font-size: 13px; line-height: 1.4; margin-top: 4px; }
     footer { margin-top: 10px; padding-bottom: 8px; font-size: 11px; }
+  
+    #registerButton { background: #15803d; }
+    #attendanceBox { background: white; border: 1px solid #cbd5e1; border-radius: 12px; padding: 12px; margin-top: 12px; }
+    #attendanceCount { font-size: 26px; font-weight: bold; margin: 8px; }
+    #attendanceProgress { width: 100%; accent-color: #15803d; }
+    .attendance-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid #e2e8f0; padding: 8px 0; text-align: left; }
+    .attendance-row button { width: auto; background: #b91c1c; font-size: 13px; margin: 0; flex-shrink: 0; }
+    .attendance-row small { display: block; color: #64748b; }
+    [hidden] { display: none !important; }
   </style>
 </head>
 
@@ -250,13 +259,22 @@
 
   </div>
 
+  <button id="registerButton" hidden disabled>参加登録する</button>
   <button id="clearButton">
     読み取り結果をクリア
   </button>
 
+  <section id="attendanceBox">
+    <div class="result-label">本日の参加状況</div>
+    <div id="attendanceCount" aria-live="polite"></div>
+    <progress id="attendanceProgress" value="0" max="4"></progress>
+    <h2 style="font-size:16px">参加登録者一覧</h2>
+    <div id="attendanceList"></div>
+    <small>試験用：ページを再読み込みすると参加記録は消去されます。</small>
+  </section>
   <footer>
-    実証実験 Ver.0.4<br>
-    架空データによる利用者照合テスト
+    実証実験 Ver.0.5<br>
+    架空データによる参加登録テスト
   </footer>
 
 </main>
@@ -349,6 +367,52 @@
 
   let lastCode = "";
   let lastReadTime = 0;
+  const attendance = new Map();
+  let selectedCode = null;
+  let scanLocked = false;
+  const registerButton = document.getElementById("registerButton");
+  const attendanceCount = document.getElementById("attendanceCount");
+  const attendanceProgress = document.getElementById("attendanceProgress");
+  const attendanceList = document.getElementById("attendanceList");
+  const reservedCount = Object.values(userMaster).filter(u => u.active && u.reserved).length;
+
+  function renderAttendance() {
+    attendanceCount.textContent = attendance.size + " / " + reservedCount + " 名";
+    attendanceProgress.max = reservedCount || 1;
+    attendanceProgress.value = attendance.size;
+    attendanceList.replaceChildren();
+    if (!attendance.size) attendanceList.textContent = "参加登録者はまだいません。";
+    for (const [code, time] of attendance) {
+      const row = document.createElement("div");
+      row.className = "attendance-row";
+      const info = document.createElement("div");
+      info.textContent = userMaster[code].name + " 様";
+      const stamp = document.createElement("small");
+      stamp.textContent = time.toLocaleTimeString("ja-JP");
+      info.append(stamp);
+      const cancel = document.createElement("button");
+      cancel.textContent = "取り消し";
+      cancel.addEventListener("click", () => {
+        if (!confirm(userMaster[code].name + " 様の参加登録を取り消しますか？")) return;
+        attendance.delete(code);
+        renderAttendance();
+        if (selectedCode === code) verifyUser(code);
+      });
+      row.append(info, cancel);
+      attendanceList.append(row);
+    }
+  }
+
+  function registerAttendance() {
+    const code = selectedCode;
+    const user = userMaster[code];
+    if (!scanLocked || !user || !user.active || !user.reserved || attendance.has(code)) return;
+    attendance.set(code, new Date());
+    renderAttendance();
+    verifyUser(code);
+  }
+  registerButton.addEventListener("click", registerAttendance);
+  renderAttendance();
 
 
   // ========================================
@@ -382,6 +446,9 @@
 
   function verifyUser(code) {
 
+    selectedCode = code;
+    registerButton.hidden = true;
+    registerButton.disabled = true;
     // 1. コード形式の確認
 
     const validPattern =
@@ -455,6 +522,12 @@
     }
 
 
+    if (attendance.has(code)) {
+      showVerification("success", "参加登録済み", user.name + " 様", "登録済み", "二重登録はできません。次の利用者は結果をクリアしてください。");
+      return;
+    }
+    registerButton.hidden = false;
+    registerButton.disabled = false;
     // 5. 正常な予約者
 
     showVerification(
@@ -474,6 +547,7 @@
 
   function onScanSuccess(decodedText, decodedResult) {
 
+    if (scanLocked) return;
     const now = Date.now();
 
     if (
@@ -502,6 +576,7 @@
 
     // 利用者照合を実行
 
+    scanLocked = true;
     verifyUser(decodedText);
 
   }
@@ -597,8 +672,9 @@
 
       stopButton.disabled = false;
 
-      status.textContent =
-        "状態：読み取り待機中";
+      status.textContent = scanLocked
+        ? "状態：照合結果を確認してください"
+        : "状態：読み取り待機中";
 
       status.style.color = "#15803d";
 
@@ -672,6 +748,10 @@
   // ========================================
 
   function clearResult() {
+    scanLocked = false;
+    selectedCode = null;
+    registerButton.hidden = true;
+    registerButton.disabled = true;
 
     result.textContent = "未読み取り";
 
