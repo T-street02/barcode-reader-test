@@ -194,6 +194,12 @@
     .attendance-row button { width: auto; background: #b91c1c; font-size: 13px; margin: 0; flex-shrink: 0; }
     .attendance-row small { display: block; color: #64748b; }
     [hidden] { display: none !important; }
+    #cancelDialog { border: 1px solid #cbd5e1; border-radius: 16px; padding: 22px; width: min(90%, 420px); color: #243746; }
+    #cancelDialog::backdrop { background: rgba(0,0,0,.55); }
+    #cancelDialog h2 { font-size: 20px; }
+    #cancelDialogName { font-size: 24px; font-weight: bold; }
+    #cancelDialogNo { background: #64748b; }
+    #cancelDialogYes { background: #b91c1c; }
   </style>
 </head>
 
@@ -273,11 +279,21 @@
     <small>試験用：ページを再読み込みすると参加記録は消去されます。</small>
   </section>
   <footer>
-    実証実験 Ver.0.5<br>
+    実証実験 Ver.0.6<br>
     架空データによる参加登録テスト
   </footer>
 
 </main>
+<dialog id="cancelDialog" aria-labelledby="cancelDialogTitle">
+  <h2 id="cancelDialogTitle">参加登録の取り消し</h2>
+  <p id="cancelDialogName"></p>
+  <p>参加登録を取り消しますか？</p>
+  <p id="cancelDialogCount"></p>
+  <div class="camera-controls">
+    <button id="cancelDialogNo" autofocus>キャンセル</button>
+    <button id="cancelDialogYes">取り消す</button>
+  </div>
+</dialog>
 
 <script>
 
@@ -376,6 +392,28 @@
   const attendanceList = document.getElementById("attendanceList");
   const reservedCount = Object.values(userMaster).filter(u => u.active && u.reserved).length;
 
+  const cancelDialog = document.getElementById("cancelDialog");
+  let cancelCode = null;
+  let stopRequested = false;
+
+  function openCancelDialog(code) {
+    if (cancelDialog.open || !attendance.has(code)) return;
+    cancelCode = code;
+    document.getElementById("cancelDialogName").textContent = userMaster[code].name + " 様";
+    document.getElementById("cancelDialogCount").textContent = attendance.size + " / " + reservedCount + " 名 → " + (attendance.size - 1) + " / " + reservedCount + " 名";
+    cancelDialog.showModal();
+  }
+  document.getElementById("cancelDialogNo").addEventListener("click", () => cancelDialog.close());
+  document.getElementById("cancelDialogYes").addEventListener("click", () => {
+    if (cancelCode !== null) attendance.delete(cancelCode);
+    renderAttendance();
+    cancelDialog.close();
+  });
+  cancelDialog.addEventListener("close", () => {
+    cancelCode = null;
+    clearResult();
+  });
+
   function renderAttendance() {
     attendanceCount.textContent = attendance.size + " / " + reservedCount + " 名";
     attendanceProgress.max = reservedCount || 1;
@@ -393,10 +431,7 @@
       const cancel = document.createElement("button");
       cancel.textContent = "取り消し";
       cancel.addEventListener("click", () => {
-        if (!confirm(userMaster[code].name + " 様の参加登録を取り消しますか？")) return;
-        attendance.delete(code);
-        renderAttendance();
-        if (selectedCode === code) verifyUser(code);
+        openCancelDialog(code);
       });
       row.append(info, cancel);
       attendanceList.append(row);
@@ -547,7 +582,7 @@
 
   function onScanSuccess(decodedText, decodedResult) {
 
-    if (scanLocked) return;
+    if (scanLocked || cancelDialog.open || document.hidden || stopRequested || !running || busy) return;
     const now = Date.now();
 
     if (
@@ -593,7 +628,8 @@
 
   async function startCamera() {
 
-    if (running || busy) return;
+    if (running || busy || document.hidden) return;
+    stopRequested = false;
 
     busy = true;
     startButton.disabled = true;
@@ -692,6 +728,7 @@
     } finally {
 
       busy = false;
+      if (running && (stopRequested || document.hidden)) await stopCamera();
 
     }
 
@@ -704,6 +741,7 @@
 
   async function stopCamera() {
 
+    stopRequested = true;
     if (!scanner || !running || busy) return;
 
     busy = true;
@@ -716,6 +754,7 @@
       running = false;
 
       scanner.clear();
+      scanner = null;
 
       startButton.disabled = false;
 
@@ -789,9 +828,13 @@
     "click", clearResult
   );
 
-  window.addEventListener(
-    "pagehide", stopCamera
-  );
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      if (cancelDialog.open) cancelDialog.close();
+      stopCamera();
+    }
+  });
+  window.addEventListener("pagehide", stopCamera);
 
 </script>
 
