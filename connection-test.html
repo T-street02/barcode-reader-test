@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0">
+
+  <title>Ver.0.7 通信接続試験</title>
+
+  <style>
+    body {
+      font-family: sans-serif;
+      background: #f4f6f8;
+      padding: 20px;
+    }
+
+    .card {
+      max-width: 500px;
+      margin: auto;
+      padding: 24px;
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 2px 8px #0002;
+    }
+
+    input, button {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 14px;
+      margin: 10px 0;
+      font-size: 16px;
+    }
+
+    button {
+      background: #198754;
+      color: white;
+      border: none;
+      border-radius: 8px;
+    }
+
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      background: #f4f6f8;
+      padding: 15px;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="card">
+
+    <h2>参加登録システム</h2>
+    <p>Ver.0.7 通信接続試験</p>
+
+    <hr>
+
+    <label>ウェブアプリのURL</label>
+
+    <input
+      id="url"
+      type="url"
+      placeholder="ウェブアプリのURLを入力"
+      autocomplete="off">
+
+    <button onclick="testConnection()">
+      通信接続試験
+    </button>
+
+    <pre id="result">通信待機中</pre>
+
+  </div>
+
+  <script>
+
+    async function testConnection() {
+
+      const url = document.getElementById("url").value.trim();
+      const result = document.getElementById("result");
+
+      if (!url) {
+        result.textContent = "URLを入力してください。";
+        return;
+      }
+
+      result.textContent = "通信中...";
+
+      try {
+
+        const response = await fetch(url, {
+          method: "GET",
+          credentials: "include",
+          redirect: "follow"
+        });
+
+        if (!response.ok) {
+          throw new Error("HTTP " + response.status);
+        }
+
+        const data = await response.json();
+
+        result.textContent =
+          JSON.stringify(data, null, 2);
+
+      } catch (error) {
+
+        result.textContent =
+          "通信失敗\n" +
+          error.name + "\n" +
+          error.message;
+
+      }
+    }
+
+  </script>
+
+</body>
+</html>
