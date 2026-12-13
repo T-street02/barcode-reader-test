@@ -45,3 +45,40 @@ async function checkParticipantGas(scheduleId, participantCode) {
   });
 
 }
+/**
+ * GASへの書き込み用共通通信処理
+ */
+async function postGas(action, params = {}) {
+
+  const body = new URLSearchParams();
+
+  body.set("action", action);
+
+  for (const [key, value] of Object.entries(params)) {
+    body.set(key, value);
+  }
+
+  const response = await fetch(GAS_URL, {
+    method: "POST",
+    body: body
+  });
+
+  if (!response.ok) {
+    throw new Error("通信エラー：" + response.status);
+  }
+
+  return await response.json();
+
+}
+
+/**
+ * 参加登録
+ */
+async function registerAttendanceGas(scheduleId, participantCode) {
+
+  return await postGas("registerAttendance", {
+    scheduleId: scheduleId,
+    participantCode: participantCode
+  });
+
+}
