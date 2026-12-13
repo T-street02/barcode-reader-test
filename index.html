@@ -479,7 +479,7 @@
   // 利用者コードの照合
   // ========================================
 
-  function verifyUser(code) {
+  async function verifyUser(code) {
 
     selectedCode = code;
     registerButton.hidden = true;
@@ -504,74 +504,137 @@
     }
 
 
-    // 2. 利用者マスターの検索
-
-    const user = userMaster[code];
-
-    if (!user) {
-
-      showVerification(
-        "error",
-        "未発行コード",
-        "該当者なし",
-        "登録不可",
-        "利用者マスターに登録されていません。"
-      );
-
-      return;
-
-    }
-
-
-    // 3. 利用資格の確認
-
-    if (!user.active) {
-
-      showVerification(
-        "error",
-        "利用終了",
-        user.name + " 様",
-        "登録不可",
-        "現在は利用対象外です。"
-      );
-
-      return;
-
-    }
-
-
-    // 4. 予約状況の確認
-
-    if (!user.reserved) {
-
-      showVerification(
-        "warning",
-        "予約外の利用者",
-        user.name + " 様",
-        "予約なし",
-        "参加の可否を確認してください。"
-      );
-
-      return;
-
-    }
-
-
-    if (attendance.has(code)) {
-      showVerification("success", "参加登録済み", user.name + " 様", "登録済み", "二重登録はできません。次の利用者は結果をクリアしてください。");
-      return;
-    }
-    registerButton.hidden = false;
-    registerButton.disabled = false;
-    // 5. 正常な予約者
+       // 2. GASによる利用者・予約状況の照合
 
     showVerification(
-      "success",
-      "予約確認成功",
-      user.name + " 様",
-      "予約済み",
-      "参加登録可能な利用者です。"
+      "warning",
+      "照合中",
+      "---",
+      "通信中",
+      "利用者情報を確認しています。"
     );
+
+    try {
+
+      const result = await checkParticipantGas(
+        "S0001",
+        code
+      );
+
+      if (selectedCode !== code) return;
+
+      const name = result.participantName
+        ? result.participantName + " 様"
+        : "---";
+
+      switch (result.status) {
+
+        case "INVALID_FORMAT":
+
+          showVerification(
+            "error",
+            "形式不正",
+            "---",
+            "登録不可",
+            result.message
+          );
+
+          return;
+
+        case "NOT_FOUND":
+
+          showVerification(
+            "error",
+            "未発行コード",
+            "該当者なし",
+            "登録不可",
+            result.message
+          );
+
+          return;
+
+        case "INACTIVE":
+
+          showVerification(
+            "error",
+            "利用終了",
+            name,
+            "登録不可",
+            result.message
+          );
+
+          return;
+
+        case "NOT_RESERVED":
+
+          showVerification(
+            "warning",
+            "予約外の利用者",
+            name,
+            "予約なし",
+            result.message
+          );
+
+          return;
+
+        case "RESERVED":
+
+          if (attendance.has(code)) {
+
+            showVerification(
+              "success",
+              "参加登録済み",
+              name,
+              "登録済み",
+              "二重登録はできません。次の利用者は結果をクリアしてください。"
+            );
+
+            return;
+
+          }
+
+          registerButton.hidden = false;
+          registerButton.disabled = false;
+
+          showVerification(
+            "success",
+            "予約確認成功",
+            name,
+            "予約済み",
+            "参加登録可能な利用者です。"
+          );
+
+          return;
+
+        default:
+
+          showVerification(
+            "error",
+            "照合エラー",
+            "---",
+            "登録不可",
+            result.message || "照合できませんでした。"
+          );
+
+          return;
+
+      }
+
+    } catch (error) {
+
+      if (selectedCode !== code) return;
+
+      console.error(error);
+
+      showVerification(
+        "error",
+        "通信エラー",
+        "---",
+        "登録不可",
+        "通信状況を確認してください。"
+      );
+
+    }
 
   }
 
