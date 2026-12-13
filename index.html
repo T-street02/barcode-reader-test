@@ -438,14 +438,77 @@
     }
   }
 
-  function registerAttendance() {
-    const code = selectedCode;
-    const user = userMaster[code];
-    if (!scanLocked || !user || !user.active || !user.reserved || attendance.has(code)) return;
-    attendance.set(code, new Date());
-    renderAttendance();
-    verifyUser(code);
+  async function registerAttendance() {
+
+  const code = selectedCode;
+
+  if (!scanLocked || !code || registerButton.disabled || attendance.has(code)) return;
+
+  registerButton.disabled = true;
+
+  showVerification(
+    "warning",
+    "参加登録中",
+    userName.textContent,
+    "通信中",
+    "参加記録を保存しています。"
+  );
+
+  try {
+
+    const result = await registerAttendanceGas(
+      "S0001",
+      code
+    );
+
+    if (result.success && result.status === "REGISTERED") {
+
+      attendance.set(
+        code,
+        new Date(result.registeredAt)
+      );
+
+      renderAttendance();
+
+      if (selectedCode === code) {
+        await verifyUser(code);
+      }
+
+      return;
+
+    }
+
+    if (selectedCode !== code) return;
+
+    showVerification(
+      "error",
+      "登録不可",
+      userName.textContent,
+      "登録失敗",
+      result.message || "参加登録できませんでした。"
+    );
+
+    registerButton.hidden = true;
+
+  } catch (error) {
+
+    console.error(error);
+
+    if (selectedCode !== code) return;
+
+    showVerification(
+      "error",
+      "通信エラー",
+      userName.textContent,
+      "登録結果不明",
+      "参加記録を確認してください。"
+    );
+
+    registerButton.hidden = true;
+
   }
+
+}
   registerButton.addEventListener("click", registerAttendance);
   renderAttendance();
 
