@@ -82,3 +82,14 @@ async function registerAttendanceGas(scheduleId, participantCode) {
   });
 
 }
+
+/**
+ * 参加記録の取得
+ */
+async function getAttendanceRecordsGas(scheduleId) {
+
+  return await requestGas("getAttendanceRecords", {
+    scheduleId: scheduleId
+  });
+
+}
