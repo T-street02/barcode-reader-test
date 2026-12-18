@@ -390,7 +390,7 @@
   const attendanceCount = document.getElementById("attendanceCount");
   const attendanceProgress = document.getElementById("attendanceProgress");
   const attendanceList = document.getElementById("attendanceList");
-  const reservedCount = Object.values(userMaster).filter(u => u.active && u.reserved).length;
+  let reservedCount = null;
 
   const cancelDialog = document.getElementById("cancelDialog");
   let cancelCode = null;
@@ -413,11 +413,59 @@
     cancelCode = null;
     clearResult();
   });
+  
+    /**
+     * 有効予約人数の取得
+     */
+    async function loadReservedCount() {
 
+      reservedCount = null;
+      renderAttendance();
+
+      try {
+
+        const data = await getReservedCountGas("S0001");
+
+        if (
+          !data.success ||
+          data.status !== "OK" ||
+          data.scheduleId !== "S0001" ||
+          !Number.isInteger(data.reservedCount) ||
+          data.reservedCount < 0
+        ) {
+          throw new Error(
+            data.message || "予約人数の取得に失敗しました"
+          );
+        }
+
+        reservedCount = data.reservedCount;
+        renderAttendance();
+
+      } catch (error) {
+
+        reservedCount = null;
+        renderAttendance();
+
+        attendanceCount.textContent = "予約人数取得失敗";
+        attendanceProgress.value = 0;
+
+        console.error("予約人数取得エラー", error);
+
+      }
+
+    }
   function renderAttendance() {
-    attendanceCount.textContent = attendance.size + " / " + reservedCount + " 名";
-    attendanceProgress.max = reservedCount || 1;
-    attendanceProgress.value = attendance.size;
+    if (reservedCount === null) {
+    attendanceCount.textContent = "予約人数未取得";
+    attendanceProgress.max = 1;
+    attendanceProgress.removeAttribute("value");
+    } else {
+  attendanceCount.textContent =
+    attendance.size + " / " + reservedCount + " 名";
+
+  attendanceProgress.max = reservedCount || 1;
+  attendanceProgress.value = attendance.size;
+  }
     attendanceList.replaceChildren();
     if (!attendance.size) attendanceList.textContent = "参加登録者はまだいません。";
     for (const [code, time] of attendance) {
@@ -510,7 +558,7 @@
 
 }
   registerButton.addEventListener("click", registerAttendance);
-  renderAttendance();
+  loadReservedCount();
 
 
   // ========================================
