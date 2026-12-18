@@ -93,3 +93,14 @@ async function getAttendanceRecordsGas(scheduleId) {
   });
 
 }
+
+/**
+ * 有効予約人数の取得
+ */
+async function getReservedCountGas(scheduleId) {
+
+  return await requestGas("getReservedCount", {
+    scheduleId: scheduleId
+  });
+
+}
