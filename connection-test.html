@@ -81,7 +81,10 @@
     <button onclick="testReservedCount()">
       有効予約人数取得試験
     </button>
-    
+   
+    <button onclick="testAttendanceRecords()">
+      参加記録取得試験
+    </button>
     <pre id="result">通信待機中</pre>
 
   </div>
@@ -144,6 +147,38 @@
 
         const data =
           await getReservedCountGas(scheduleId);
+
+        result.textContent =
+          JSON.stringify(data, null, 2);
+
+      } catch (error) {
+
+        result.textContent =
+          "通信失敗\n" +
+          error.name + "\n" +
+          error.message;
+
+      }
+
+    }
+    
+     /**
+     * 参加記録取得試験
+     */
+    async function testAttendanceRecords() {
+
+      const scheduleId =
+        document.getElementById("scheduleId").value.trim();
+
+      const result =
+        document.getElementById("result");
+
+      result.textContent = "通信中...";
+
+      try {
+
+        const data =
+          await getAttendanceRecordsGas(scheduleId);
 
         result.textContent =
           JSON.stringify(data, null, 2);
