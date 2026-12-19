@@ -273,14 +273,14 @@
   <section id="attendanceBox">
     <div class="result-label">本日の参加状況</div>
     <div id="attendanceCount" aria-live="polite"></div>
-    <progress id="attendanceProgress" value="0" max="4"></progress>
+    <progress id="attendanceProgress" max="1"></progress>
     <h2 style="font-size:16px">参加登録者一覧</h2>
     <div id="attendanceList"></div>
-    <small>試験用：ページを再読み込みすると参加記録は消去されます。</small>
+    <small>参加記録はスプレッドシートに保存されます。ページを再読み込みすると、保存された参加記録を取得します。</small>
   </section>
   <footer>
-    実証実験 Ver.0.6<br>
-    架空データによる参加登録テスト
+    実証実験 Ver.0.7<br>
+    架空データによるスプレッドシート連携テスト
   </footer>
 
 </main>
@@ -330,53 +330,6 @@
   const verificationMessage =
     document.getElementById("verificationMessage");
 
-
-  // ========================================
-  // 仮の利用者マスター
-  // すべて架空のデータ
-  // ========================================
-
-  const userMaster = {
-
-    "U482KM71": {
-      name: "山田太郎",
-      active: true,
-      reserved: true
-    },
-
-    "U391AB82": {
-      name: "佐藤花子",
-      active: true,
-      reserved: true
-    },
-
-    "U458RT93": {
-      name: "鈴木一郎",
-      active: true,
-      reserved: false
-    },
-
-    "U123XY45": {
-      name: "田中春子",
-      active: false,
-      reserved: false
-    },
-
-    "U726GH38": {
-      name: "高橋次郎",
-      active: true,
-      reserved: true
-    },
-
-    "U835NP26": {
-      name: "伊藤夏子",
-      active: true,
-      reserved: true
-    }
-
-  };
-
-
   let scanner = null;
   let running = false;
   let busy = false;
@@ -384,6 +337,8 @@
   let lastCode = "";
   let lastReadTime = 0;
   const attendance = new Map();
+  let attendanceLoaded = false;
+  let attendanceLoading = false;
   let selectedCode = null;
   let scanLocked = false;
   const registerButton = document.getElementById("registerButton");
@@ -399,7 +354,7 @@
   function openCancelDialog(code) {
     if (cancelDialog.open || !attendance.has(code)) return;
     cancelCode = code;
-    document.getElementById("cancelDialogName").textContent = userMaster[code].name + " 様";
+    document.getElementById("cancelDialogName").textContent = attendance.get(code).participantName + " 様";
     document.getElementById("cancelDialogCount").textContent = attendance.size + " / " + reservedCount + " 名 → " + (attendance.size - 1) + " / " + reservedCount + " 名";
     cancelDialog.showModal();
   }
@@ -414,6 +369,67 @@
     clearResult();
   });
   
+ /**
+ * 参加記録の取得
+ */
+async function loadAttendanceRecords() {
+
+  if (attendanceLoading) return false;
+
+  attendanceLoading = true;
+  attendanceLoaded = false;
+
+  try {
+
+    const data = await getAttendanceRecordsGas("S0001");
+
+    if (
+      !data.success ||
+      data.status !== "OK" ||
+      data.scheduleId !== "S0001" ||
+      !Array.isArray(data.records) ||
+      data.count !== data.records.length
+    ) {
+      throw new Error("参加記録を取得できませんでした");
+    }
+
+    const newAttendance = new Map();
+
+    for (const record of data.records) {
+
+      newAttendance.set(record.participantCode, {
+        attendanceId: record.attendanceId,
+        participantCode: record.participantCode,
+        participantName: record.participantName,
+        registeredAt: new Date(record.registeredAt),
+        status: record.status
+      });
+
+    }
+
+    attendance.clear();
+
+    for (const [code, record] of newAttendance) {
+      attendance.set(code, record);
+    }
+
+    attendanceLoaded = true;
+
+    return true;
+
+  } catch (error) {
+
+    console.error("参加記録取得エラー", error);
+
+    return false;
+
+  } finally {
+
+    attendanceLoading = false;
+
+  }
+
+}
     /**
      * 有効予約人数の取得
      */
@@ -454,43 +470,101 @@
       }
 
     }
+  
   function renderAttendance() {
-    if (reservedCount === null) {
-    attendanceCount.textContent = "予約人数未取得";
+
+  attendanceList.replaceChildren();
+
+  // 参加記録の取得中
+  if (attendanceLoading) {
+
+    attendanceCount.textContent = "参加記録取得中...";
     attendanceProgress.max = 1;
     attendanceProgress.removeAttribute("value");
-    } else {
-  attendanceCount.textContent =
-    attendance.size + " / " + reservedCount + " 名";
+    attendanceList.textContent = "参加記録を取得しています。";
 
-  attendanceProgress.max = reservedCount || 1;
-  attendanceProgress.value = attendance.size;
+    return;
+
   }
-    attendanceList.replaceChildren();
-    if (!attendance.size) attendanceList.textContent = "参加登録者はまだいません。";
-    for (const [code, time] of attendance) {
-      const row = document.createElement("div");
-      row.className = "attendance-row";
-      const info = document.createElement("div");
-      info.textContent = userMaster[code].name + " 様";
-      const stamp = document.createElement("small");
-      stamp.textContent = time.toLocaleTimeString("ja-JP");
-      info.append(stamp);
-      const cancel = document.createElement("button");
-      cancel.textContent = "取り消し";
-      cancel.addEventListener("click", () => {
-        openCancelDialog(code);
-      });
-      row.append(info, cancel);
-      attendanceList.append(row);
-    }
+
+  // 参加記録の未取得・取得失敗
+  if (!attendanceLoaded) {
+
+    attendanceCount.textContent = "参加記録未取得";
+    attendanceProgress.max = 1;
+    attendanceProgress.removeAttribute("value");
+    attendanceList.textContent = "参加記録を確認できません。";
+
+    return;
+
   }
+
+  // 参加人数・進捗バー
+  if (reservedCount === null) {
+
+    attendanceCount.textContent =
+      attendance.size + " / 未取得";
+
+    attendanceProgress.max = 1;
+    attendanceProgress.removeAttribute("value");
+
+  } else {
+
+    attendanceCount.textContent =
+      attendance.size + " / " + reservedCount + " 名";
+
+    attendanceProgress.max = reservedCount || 1;
+    attendanceProgress.value = attendance.size;
+
+  }
+
+  // 参加登録者一覧
+  if (!attendance.size) {
+
+    attendanceList.textContent =
+      "参加登録者はまだいません。";
+
+    return;
+
+  }
+
+  for (const [code, record] of attendance) {
+
+    const row = document.createElement("div");
+    row.className = "attendance-row";
+
+    const info = document.createElement("div");
+    info.textContent = record.participantName + " 様";
+
+    const stamp = document.createElement("small");
+    stamp.textContent =
+      record.registeredAt.toLocaleTimeString("ja-JP");
+
+    info.append(stamp);
+
+    const cancel = document.createElement("button");
+    cancel.textContent = "取り消し";
+    cancel.disabled = true;
+
+    row.append(info, cancel);
+    attendanceList.append(row);
+
+  }
+
+}
 
   async function registerAttendance() {
 
   const code = selectedCode;
 
-  if (!scanLocked || !code || registerButton.disabled || attendance.has(code)) return;
+  if (
+  !attendanceLoaded ||
+  attendanceLoading ||
+  !scanLocked ||
+  !code ||
+  registerButton.disabled ||
+  attendance.has(code)
+  ) return;
 
   registerButton.disabled = true;
 
@@ -511,12 +585,25 @@
 
     if (result.success && result.status === "REGISTERED") {
 
-      attendance.set(
-        code,
-        new Date(result.registeredAt)
-      );
+      const loaded = await loadAttendanceRecords();
 
-      renderAttendance();
+renderAttendance();
+
+if (!loaded) {
+  if (selectedCode === code) {
+    showVerification(
+      "warning",
+      "参加登録済み",
+      userName.textContent,
+      "参加記録取得失敗",
+      "参加登録は完了しましたが、一覧を更新できませんでした。ページを再読み込みしてください。"
+    );
+
+    registerButton.hidden = true;
+  }
+
+  return;
+}
 
       if (selectedCode === code) {
         await verifyUser(code);
@@ -558,7 +645,25 @@
 
 }
   registerButton.addEventListener("click", registerAttendance);
-  loadReservedCount();
+  
+ /**
+ * ページ起動時の初期読み込み
+ */
+async function initializeAttendance() {
+
+  const loading = loadAttendanceRecords();
+
+  renderAttendance();
+
+  await loading;
+
+  renderAttendance();
+
+  await loadReservedCount();
+
+}
+
+initializeAttendance();
 
 
   // ========================================
@@ -591,16 +696,21 @@
   // ========================================
 
   async function verifyUser(code) {
-
+    
+    code = String(code || "").trim().toUpperCase();
+    
     selectedCode = code;
     registerButton.hidden = true;
     registerButton.disabled = true;
     // 1. コード形式の確認
 
     const validPattern =
-      /^U[0-9]{3}[A-Z]{2}[0-9]{2}$/;
+    /^U[A-Z]{2,3}[0-9]{3}$/;
 
-    if (!validPattern.test(code)) {
+    if (
+    !validPattern.test(code) ||
+    code.endsWith("000")
+    ) {
 
       showVerification(
         "error",
@@ -689,7 +799,39 @@
           return;
 
         case "RESERVED":
+if (attendanceLoading) {
 
+  registerButton.hidden = true;
+  registerButton.disabled = true;
+
+  showVerification(
+    "warning",
+    "参加記録取得中",
+    name,
+    "確認待ち",
+    "参加記録の取得完了後、再度読み取ってください。"
+  );
+
+  return;
+
+}
+
+if (!attendanceLoaded) {
+
+  registerButton.hidden = true;
+  registerButton.disabled = true;
+
+  showVerification(
+    "error",
+    "参加記録未取得",
+    name,
+    "登録不可",
+    "ページを再読み込みしてください。"
+  );
+
+  return;
+
+}
           if (attendance.has(code)) {
 
             showVerification(
