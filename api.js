@@ -104,3 +104,15 @@ async function getReservedCountGas(scheduleId) {
   });
 
 }
+
+/**
+ * 参加取り消し
+ */
+async function cancelAttendanceGas(scheduleId, attendanceId) {
+
+  return await postGas("cancelAttendance", {
+    scheduleId: scheduleId,
+    attendanceId: attendanceId
+  });
+
+}
