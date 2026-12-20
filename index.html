@@ -339,6 +339,8 @@
   const attendance = new Map();
   let attendanceLoaded = false;
   let attendanceLoading = false;
+  let attendanceRegistering = false;
+  let attendanceCancelling = false;
   let selectedCode = null;
   let scanLocked = false;
   const registerButton = document.getElementById("registerButton");
@@ -352,18 +354,117 @@
   let stopRequested = false;
 
   function openCancelDialog(code) {
-    if (cancelDialog.open || !attendance.has(code)) return;
-    cancelCode = code;
-    document.getElementById("cancelDialogName").textContent = attendance.get(code).participantName + " 様";
-    document.getElementById("cancelDialogCount").textContent = attendance.size + " / " + reservedCount + " 名 → " + (attendance.size - 1) + " / " + reservedCount + " 名";
-    cancelDialog.showModal();
-  }
+
+  if (
+    cancelDialog.open ||
+    !attendanceLoaded ||
+    attendanceLoading ||
+    attendanceRegistering ||
+    attendanceCancelling ||
+    !attendance.has(code)
+  ) return;
+
+  const record = attendance.get(code);
+
+  if (!record.attendanceId) return;
+
+  cancelCode = code;
+
+  document.getElementById("cancelDialogName").textContent =
+    record.participantName + " 様";
+
+  const total = reservedCount === null
+    ? "未取得"
+    : reservedCount;
+
+  document.getElementById("cancelDialogCount").textContent =
+    attendance.size + " / " + total + " 名 → " +
+    (attendance.size - 1) + " / " + total + " 名";
+
+  cancelDialog.showModal();
+
+}
+  
   document.getElementById("cancelDialogNo").addEventListener("click", () => cancelDialog.close());
-  document.getElementById("cancelDialogYes").addEventListener("click", () => {
-    if (cancelCode !== null) attendance.delete(cancelCode);
+  document.getElementById("cancelDialogYes").addEventListener("click", async () => {
+
+  if (
+    attendanceRegistering ||
+    attendanceCancelling ||
+    attendanceLoading ||
+    !attendanceLoaded ||
+    cancelCode === null
+  ) return;
+
+  const record = attendance.get(cancelCode);
+
+  if (!record || !record.attendanceId) return;
+
+  const yesButton = document.getElementById("cancelDialogYes");
+  const noButton = document.getElementById("cancelDialogNo");
+
+  attendanceCancelling = true;
+
+  yesButton.disabled = true;
+  noButton.disabled = true;
+  yesButton.textContent = "取り消し中...";
+
+  registerButton.disabled = true;
+
+  try {
+
+    const response = await cancelAttendanceGas(
+      "S0001",
+      record.attendanceId
+    );
+
+    const loaded = await loadAttendanceRecords();
+
+    if (!response.success || response.status !== "CANCELLED") {
+
+      alert(
+        response.message ||
+        "参加取り消しができませんでした。"
+      );
+
+    } else if (!loaded) {
+
+      alert(
+        "取り消しは完了しましたが、参加記録を取得できませんでした。ページを再読み込みしてください。"
+      );
+
+    }
+
+  } catch (error) {
+
+    console.error("参加取り消しエラー", error);
+
+    await loadAttendanceRecords();
+
+    alert(
+      "通信エラーが発生しました。参加記録を確認してください。"
+    );
+
+  } finally {
+
+    attendanceCancelling = false;
+
+    yesButton.disabled = false;
+    noButton.disabled = false;
+    yesButton.textContent = "取り消す";
+
     renderAttendance();
-    cancelDialog.close();
-  });
+
+    if (cancelDialog.open) {
+      cancelDialog.close();
+    } else {
+      clearResult();
+    }
+
+  }
+
+});
+  
   cancelDialog.addEventListener("close", () => {
     cancelCode = null;
     clearResult();
@@ -544,7 +645,16 @@ async function loadAttendanceRecords() {
 
     const cancel = document.createElement("button");
     cancel.textContent = "取り消し";
-    cancel.disabled = true;
+    cancel.disabled =
+ 　　 attendanceLoading ||
+　　  !attendanceLoaded ||
+　　  attendanceRegistering ||
+　　  attendanceCancelling ||
+　　  !record.attendanceId;
+
+　　cancel.addEventListener("click", () => {
+　　  openCancelDialog(code);
+　　});
 
     row.append(info, cancel);
     attendanceList.append(row);
@@ -560,13 +670,18 @@ async function loadAttendanceRecords() {
   if (
   !attendanceLoaded ||
   attendanceLoading ||
+  attendanceRegistering ||
+  attendanceCancelling ||
+  cancelDialog.open ||
   !scanLocked ||
   !code ||
   registerButton.disabled ||
   attendance.has(code)
-  ) return;
+) return;
 
-  registerButton.disabled = true;
+  attendanceRegistering = true;
+　registerButton.disabled = true;
+　renderAttendance();
 
   showVerification(
     "warning",
@@ -641,9 +756,16 @@ if (!loaded) {
 
     registerButton.hidden = true;
 
+  } finally {
+
+    attendanceRegistering = false;
+
+    renderAttendance();
+
   }
 
 }
+  
   registerButton.addEventListener("click", registerAttendance);
   
  /**
@@ -847,7 +969,11 @@ if (!attendanceLoaded) {
           }
 
           registerButton.hidden = false;
-          registerButton.disabled = false;
+
+          registerButton.disabled =
+           attendanceRegistering ||
+           attendanceCancelling ||
+           cancelDialog.open;
 
           showVerification(
             "success",
@@ -898,7 +1024,18 @@ if (!attendanceLoaded) {
 
   function onScanSuccess(decodedText, decodedResult) {
 
-    if (scanLocked || cancelDialog.open || document.hidden || stopRequested || !running || busy) return;
+    if (
+     scanLocked ||
+     attendanceLoading ||
+     attendanceRegistering ||
+     attendanceCancelling ||
+     cancelDialog.open ||
+     document.hidden ||
+     stopRequested ||
+     !running ||
+     busy
+    ) return;
+    
     const now = Date.now();
 
     if (
@@ -1103,6 +1240,14 @@ if (!attendanceLoaded) {
   // ========================================
 
   function clearResult() {
+    
+    if (
+     attendanceLoading ||
+     attendanceRegistering ||
+     attendanceCancelling ||
+     cancelDialog.open
+    ) return;
+    
     scanLocked = false;
     selectedCode = null;
     registerButton.hidden = true;
@@ -1145,11 +1290,16 @@ if (!attendanceLoaded) {
   );
 
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      if (cancelDialog.open) cancelDialog.close();
-      stopCamera();
+  if (document.hidden) {
+
+    if (cancelDialog.open && !attendanceCancelling) {
+      cancelDialog.close();
     }
-  });
+
+    stopCamera();
+  }
+});
+  
   window.addEventListener("pagehide", stopCamera);
 
 </script>
