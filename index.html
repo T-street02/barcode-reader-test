@@ -193,13 +193,16 @@
     .attendance-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid #e2e8f0; padding: 8px 0; text-align: left; }
     .attendance-row button { width: auto; background: #b91c1c; font-size: 13px; margin: 0; flex-shrink: 0; }
     .attendance-row small { display: block; color: #64748b; }
-    [hidden] { display: none !important; }
-    #cancelDialog { border: 1px solid #cbd5e1; border-radius: 16px; padding: 22px; width: min(90%, 420px); color: #243746; }
-    #cancelDialog::backdrop { background: rgba(0,0,0,.55); }
-    #cancelDialog h2 { font-size: 20px; }
+    [hidden] { display: none !important; }    
+    #cancelDialog, #noticeDialog { border: 1px solid #cbd5e1; border-radius: 16px; padding: 22px; width: min(90%, 420px); color: #243746; }
+    #cancelDialog::backdrop, #noticeDialog::backdrop { background: rgba(0,0,0,.55); }
+    #cancelDialog h2, #noticeDialog h3 { font-size: 20px; }
     #cancelDialogName { font-size: 24px; font-weight: bold; }
     #cancelDialogNo { background: #64748b; }
     #cancelDialogYes { background: #b91c1c; }
+    #noticeDialogMessage { font-size: 16px; line-height: 1.6; }
+    #noticeDialogClose { background: #475569; }
+
   </style>
 </head>
 
@@ -294,7 +297,16 @@
     <button id="cancelDialogYes">取り消す</button>
   </div>
 </dialog>
+<dialog id="noticeDialog">
+  <h3>参加登録システムからのお知らせ</h3>
+  <p id="noticeDialogMessage"></p>
 
+  <div class="camera-controls">
+    <button id="noticeDialogClose" autofocus>
+      閉じる
+    </button>
+  </div>
+</dialog>  
 <script>
 
   const startButton =
@@ -353,6 +365,23 @@
   let cancelCode = null;
   let stopRequested = false;
 
+  const noticeDialog = document.getElementById("noticeDialog");
+  const noticeDialogMessage = document.getElementById("noticeDialogMessage");
+  const noticeDialogClose = document.getElementById("noticeDialogClose");
+
+  function showNotice(message) {
+  noticeDialogMessage.textContent = message;
+
+  if (!noticeDialog.open) {
+    noticeDialog.showModal();
+  }
+}
+
+noticeDialogClose.addEventListener("click", () => {
+  noticeDialog.close();
+});
+
+
   function openCancelDialog(code) {
 
   if (
@@ -410,7 +439,9 @@
   yesButton.textContent = "取り消し中...";
 
   registerButton.disabled = true;
-
+    
+  let noticeMessage = "";
+    
   try {
 
     const response = await cancelAttendanceGas(
@@ -422,16 +453,14 @@
 
     if (!response.success || response.status !== "CANCELLED") {
 
-      alert(
-        response.message ||
-        "参加取り消しができませんでした。"
-      );
+    noticeMessage =
+      response.message ||
+      "参加取り消しができませんでした。";
 
     } else if (!loaded) {
 
-      alert(
-        "取り消しは完了しましたが、参加記録を取得できませんでした。ページを再読み込みしてください。"
-      );
+    noticeMessage =
+      "取り消しは完了しましたが、参加記録を取得できませんでした。ページを再読み込みしてください。";
 
     }
 
@@ -441,9 +470,8 @@
 
     await loadAttendanceRecords();
 
-    alert(
-      "通信エラーが発生しました。参加記録を確認してください。"
-    );
+    noticeMessage =
+      "通信エラーが発生しました。参加記録を確認してください。";
 
   } finally {
 
@@ -460,7 +488,10 @@
     } else {
       clearResult();
     }
-
+    
+    if (noticeMessage) {
+      showNotice(noticeMessage);
+    }
   }
 
 });
