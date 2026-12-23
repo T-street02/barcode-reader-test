@@ -624,8 +624,8 @@ async function loadAttendanceRecords() {
 
     attendanceCount.textContent = "参加記録未取得";
     attendanceProgress.max = 1;
-    attendanceProgress.removeAttribute("value");
-    attendanceList.textContent = "参加記録を確認できません。";
+    attendanceProgress.value = 0;
+    attendanceList.textContent = "通信状況を確認し、画面を再読み込みしてください。";
 
     return;
 
